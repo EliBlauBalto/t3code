@@ -5,6 +5,7 @@ import {
   formatProviderSkillDisplayName,
   type InlineSkill,
 } from "./inlineSkills.ts";
+import { markdownMathRanges } from "./markdownMath.ts";
 import { renderCodexInlineDirectivesAsMarkdown } from "./codexMarkdownDirectives.ts";
 import {
   artifactTemplateFromHastProperties,
@@ -185,7 +186,9 @@ function markdownThreadFindText(
       if (inlineSkills) {
         let cursor = 0;
         let rendered = "";
-        for (const { start, end, skill } of matchInlineSkills(value, skills)) {
+        for (const { start, end, skill } of matchInlineSkills(value, skills, {
+          findMath: markdownMathRanges,
+        })) {
           rendered += value.slice(cursor, start) + formatProviderSkillDisplayName(skill);
           cursor = end;
         }

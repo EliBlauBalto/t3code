@@ -727,20 +727,26 @@ describe("Pi skill references", () => {
     try {
       const alpha = NodePath.join(directory, "alpha.md");
       const beta = NodePath.join(directory, "beta.md");
+      const dotted = NodePath.join(directory, "check.mobile.md");
       await NodeFSP.writeFile(alpha, "ALPHA_INSTRUCTIONS");
       await NodeFSP.writeFile(beta, "BETA_INSTRUCTIONS");
+      await NodeFSP.writeFile(dotted, "DOTTED_INSTRUCTIONS");
       const hook = await loadInputHook([
         { name: "skill:alpha", source: "skill", sourceInfo: { path: alpha } },
         { name: "skill:beta", source: "skill", sourceInfo: { path: beta } },
+        { name: "skill:check.mobile", source: "skill", sourceInfo: { path: dotted } },
+        { name: "skill:x", source: "skill", sourceInfo: { path: "/unused" } },
       ]);
       const text =
-        "Please use the $alpha philosophy, then $beta and $alpha\n```ts\n  const x = 1;\n```";
+        "Please use the $alpha, to fix `/^foo$/` then $beta. and $check.mobile, not $x, y$ and $alpha\n```ts\n  const x = 1;\n```";
       const images = [{ type: "image", data: "fixture" }];
       const result = await hook({ text, images }, { ui: { notify: assert.fail } });
       assert.equal(result?.action, "transform");
       assert.isTrue(result?.text.startsWith(text + "\n\n"));
       assert.equal(result?.text.split("ALPHA_INSTRUCTIONS").length, 2);
       assert.equal(result?.text.split("BETA_INSTRUCTIONS").length, 2);
+      assert.equal(result?.text.split("DOTTED_INSTRUCTIONS").length, 2);
+      assert.notInclude(result?.text ?? "", '<skill name="x"');
       assert.include(result?.text ?? "", `References are relative to ${directory}.`);
       assert.strictEqual(result?.images, images);
     } finally {
@@ -751,14 +757,18 @@ describe("Pi skill references", () => {
   it("leaves unknown references and native skill commands for Pi", async () => {
     const hook = await loadInputHook([
       { name: "skill:alpha", source: "skill", sourceInfo: { path: "/unused" } },
+      { name: "skill:20k", source: "skill", sourceInfo: { path: "/unused" } },
+      { name: "skill:x", source: "skill", sourceInfo: { path: "/unused" } },
     ]);
     for (const text of [
       "Explain $HOME",
       "/skill:alpha use $alpha",
       "Hello",
       "$missing",
-      "Use $alpha, then continue",
+      "Check $alpha.ts and $alpha/bin",
+      "Budget $20k, total",
       "Use ($alpha)",
+      "Let $x, y$ be maps",
     ]) {
       assert.isUndefined(await hook({ text }, { ui: { notify: assert.fail } }));
     }

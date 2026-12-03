@@ -326,7 +326,8 @@ describe("detectComposerTrigger", () => {
     "raise $10k",
     "raise $10k.",
     "is it $5?",
-  ])("does not detect a skill trigger for the amount in %j", (text) => {
+    "as a $simple-report,",
+  ])("does not detect a skill trigger for %j", (text) => {
     expect(detectComposerTrigger(text, text.length)).toBeNull();
   });
 

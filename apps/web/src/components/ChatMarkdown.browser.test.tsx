@@ -780,6 +780,46 @@ describe("ChatMarkdown skill chips", () => {
     await expect.element(page.getByText("Reviews the current branch.")).not.toBeInTheDocument();
   });
 
+  it("renders skill chips followed by trailing punctuation and keeps punctuation bound to the chip", async () => {
+    setup();
+    await using screen = await renderText("as a $simple-report, no wa?\n\nTest: $simple-report.", {
+      skills: [
+        {
+          name: "simple-report",
+          displayName: "Simple Report",
+          description: "Creates a simple report.",
+          path: "/skills/simple-report/SKILL.md",
+          enabled: true,
+        },
+      ],
+    });
+
+    const buttons = buttonsLabelled(screen.container, "Skill Simple Report. Show details");
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]?.getAttribute("data-markdown-copy")).toBe("$simple-report");
+    expect(screen.container.textContent).toBe("as a Simple Report, no wa?\nTest: Simple Report.");
+
+    const firstParagraph = screen.container.querySelector("p")!;
+    const firstChip = buttons[0]!;
+    const commaNode = firstChip.nextSibling!;
+    expect(commaNode.textContent).toBe(",");
+    // Constrain to the chip's right edge so the trailing comma forces a wrap; it must wrap with the chip.
+    const initialChipRect = firstChip.getBoundingClientRect();
+    const widthWithoutComma = Math.floor(
+      initialChipRect.right - firstParagraph.getBoundingClientRect().left,
+    );
+    firstParagraph.style.width = `${widthWithoutComma}px`;
+
+    const chipRect = firstChip.getBoundingClientRect();
+    const commaRange = document.createRange();
+    commaRange.selectNodeContents(commaNode);
+    const commaRect = commaRange.getBoundingClientRect();
+    expect(chipRect.top).toBeGreaterThan(initialChipRect.top);
+    expect(commaRect.left).toBeGreaterThanOrEqual(chipRect.right - 2);
+    expect(commaRect.top).toBeLessThan(chipRect.bottom);
+    expect(commaRect.bottom).toBeGreaterThan(chipRect.top);
+  });
+
   it("names a mentioned model as its provider does, without a thread", async () => {
     setup();
     await using screen = await renderText("Ask (model:codex/gpt-6.1), not model:openai/gpt-4o.", {

@@ -1,6 +1,7 @@
 // No T3 imports inside the string; resolve Pi and typebox from the user's Pi install.
 import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
+import { SKILL_TRAILING_BOUNDARY_SOURCE } from "@t3tools/shared/composerInlineTokens";
 
 export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension.ts";
 
@@ -27,6 +28,9 @@ const EXTENSION_PATH_ENV = ${JSON.stringify(T3_PI_MCP_EXTENSION_PATH_ENV)};
 const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim())};
 const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
 const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
+// Keep Pi's broad non-whitespace skill names (dots, +, non-ASCII) while stripping trailing prose punctuation.
+const PI_SKILL_MENTION_PATTERN = new RegExp(${JSON.stringify(`(^|\\s)\\$([^\\s]+?)${SKILL_TRAILING_BOUNDARY_SOURCE}`)}, "gu");
+const PI_CURRENCY_NAME_PATTERN = /^[0-9][0-9_]*(?:[kKmMbBtT]|[eE][0-9]+)?$/;
 const PROTOCOL = "2025-06-18";
 const READ_ONLY_TOOLS = new Set(["read", "grep", "find", "ls"]);
 const FILE_CHANGE_TOOLS = new Set(${JSON.stringify(PI_FILE_CHANGE_TOOLS)});
@@ -269,15 +273,49 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
 
   // Keep skill chips in the request. Pi expands only one leading /skill:
   // command, so use its own frontmatter loader for every selected chip here.
+  const isInsideInlineDollarMath = (text: string, dollarIndex: number): boolean => {
+    const lineEnd = text.indexOf("\\n", dollarIndex);
+    const limit = lineEnd === -1 ? text.length : lineEnd;
+    for (let i = dollarIndex + 1; i < limit; i += 1) {
+      if (text[i] === "\`") {
+        let run = 1;
+        while (i + run < limit && text[i + run] === "\`") run += 1;
+        let end = -1;
+        for (let j = i + run; j < limit; j += 1) {
+          if (text[j] !== "\`") continue;
+          let closeRun = 1;
+          while (j + closeRun < limit && text[j + closeRun] === "\`") closeRun += 1;
+          if (closeRun === run) {
+            end = j + closeRun - 1;
+            break;
+          }
+          j += closeRun - 1;
+        }
+        i = end !== -1 ? end : i + run - 1;
+        continue;
+      }
+      if (text[i] !== "$" || text[i - 1] === "\\\\") continue;
+      return !/\\s/.test(text[i - 1] ?? "");
+    }
+    return false;
+  };
   pi.on("input", async (event, ctx) => {
     if (!event.text.includes("$")) return;
     const commands = pi.getCommands().filter((command) => command.source === "skill");
     const nativeSkill = /^\\/skill:([^ ]+)(?: |$)/.exec(event.text)?.[1];
     const seen = new Set<string>(nativeSkill === undefined ? [] : [nativeSkill]);
     const blocks: string[] = [];
-    for (const match of event.text.matchAll(/(^|\\s)\\$([^\\s]+)(?=\\s|$)/g)) {
+    for (const match of event.text.matchAll(PI_SKILL_MENTION_PATTERN)) {
       const name = match[2];
-      if (name === undefined || seen.has(name)) continue;
+      const dollarIndex = (match.index ?? 0) + (match[1]?.length ?? 0);
+      if (
+        name === undefined ||
+        seen.has(name) ||
+        PI_CURRENCY_NAME_PATTERN.test(name) ||
+        isInsideInlineDollarMath(event.text, dollarIndex)
+      ) {
+        continue;
+      }
       const command = commands.find((candidate) => candidate.name === "skill:" + name);
       if (command === undefined) continue;
       seen.add(name);

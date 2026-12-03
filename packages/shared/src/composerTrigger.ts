@@ -84,13 +84,41 @@ export function isPathWord(
   return /[/\\]/.test(text.slice(wordStart + 1, wordEnd));
 }
 
+const SKILL_CJK_TRAILING_PUNCTUATION = "、。，．：；！？）］｝〕〉》」』】〙〗〛｠〞〟｡｣､";
+const SKILL_ASCII_TRAILING_PUNCTUATION = String.raw`.,;:!?…)\]}"'’”»`;
+const SKILL_COMPOSER_TRAILING_PUNCTUATION = String.raw`.,;!?…)\]}"'’”»`;
+const SKILL_TRAILING_TERMINATOR = String.raw`\s|$|[${SKILL_CJK_TRAILING_PUNCTUATION}]`;
+export const SKILL_NAME_SOURCE = String.raw`[a-zA-Z0-9][a-zA-Z0-9_-]*(?::[a-zA-Z0-9_-]+)*`;
+export const SKILL_TRAILING_BOUNDARY_SOURCE = String.raw`(?=${SKILL_TRAILING_TERMINATOR}|[${SKILL_ASCII_TRAILING_PUNCTUATION}]+(?=${SKILL_TRAILING_TERMINATOR}))`;
+// Raw Markdown pre-scanning sees emphasis closers (`**$skill**`, `~~$skill~~`) before stripping them.
+export const SKILL_MARKDOWN_TRAILING_BOUNDARY_SOURCE = String.raw`(?=[*~]*(?:${SKILL_TRAILING_TERMINATOR}|[${SKILL_ASCII_TRAILING_PUNCTUATION}]+[*~]*(?=${SKILL_TRAILING_TERMINATOR})))`;
+// Keep bare `$name` and `$name:` unchipped at end-of-input while typing namespaced skills like `$pdf:pdf`.
+const SKILL_COMPOSER_TRAILING_BOUNDARY_SOURCE = String.raw`(?=\s|[${SKILL_CJK_TRAILING_PUNCTUATION}]|[${SKILL_COMPOSER_TRAILING_PUNCTUATION}][${SKILL_ASCII_TRAILING_PUNCTUATION}]*(?=${SKILL_TRAILING_TERMINATOR})|:[${SKILL_ASCII_TRAILING_PUNCTUATION}]*(?=\s|[${SKILL_CJK_TRAILING_PUNCTUATION}]))`;
+export const SKILL_MENTION_SOURCE = String.raw`(^|\s)\p{Sc}(?![0-9][0-9_]*(?:[kKmMbBtT]|[eE][0-9]+)?(?![a-zA-Z0-9_-]|:[a-zA-Z0-9_-]))(?=[a-zA-Z0-9:_-]*[a-zA-Z])(${SKILL_NAME_SOURCE})`;
+export const SKILL_TOKEN_SOURCE = `${SKILL_MENTION_SOURCE}${SKILL_COMPOSER_TRAILING_BOUNDARY_SOURCE}`;
+
+const CLOSED_SKILL_TOKEN_REGEX = new RegExp(SKILL_TOKEN_SOURCE, "u");
+export const LEADING_SKILL_CHIP_PUNCTUATION = new RegExp(
+  `^[${SKILL_ASCII_TRAILING_PUNCTUATION}${SKILL_CJK_TRAILING_PUNCTUATION}]+`,
+  "u",
+);
+const CURRENCY_AMOUNT_QUERY_REGEX = new RegExp(
+  `^\\.?[0-9][0-9,._]*(?:[kKmMbBtT]|[eE][0-9]+)?[${SKILL_ASCII_TRAILING_PUNCTUATION}${SKILL_CJK_TRAILING_PUNCTUATION}]*$`,
+  "u",
+);
+
 /**
  * `$5`, `€9.99` and `$10k` are money, not skills. Matches the amounts the inline skill
  * token regexes already refuse to render as skills, plus the punctuation prose puts after
  * one (`$10k.`, `($5)`).
  */
 export function isCurrencyAmountQuery(query: string): boolean {
-  return /^\.?[0-9][0-9,._]*(?:[kKmMbBtT]|[eE][0-9]+)?[.,;:!?)]*$/.test(query);
+  return CURRENCY_AMOUNT_QUERY_REGEX.test(query);
+}
+
+/** A skill token already closed by trailing prose punctuation (`$review,`, `$review.`). */
+export function isClosedSkillQuery(query: string): boolean {
+  return !/\s/.test(query) && CLOSED_SKILL_TOKEN_REGEX.test(`$${query}`);
 }
 
 export function detectComposerPullRequestTrigger(token: string, cursor: number) {
@@ -133,10 +161,11 @@ export function detectComposerTrigger(
   if (pullRequestTrigger) return pullRequestTrigger;
   const skillPrefix = /^\p{Sc}/u.exec(token);
   if (skillPrefix) {
-    if (isCurrencyAmountQuery(token.slice(skillPrefix[0].length))) return null;
+    const query = token.slice(skillPrefix[0].length);
+    if (isCurrencyAmountQuery(query) || isClosedSkillQuery(query)) return null;
     return {
       kind: "skill",
-      query: token.slice(skillPrefix[0].length),
+      query,
       rangeStart: tokenStart,
       rangeEnd: cursor,
     };

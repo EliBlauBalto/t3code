@@ -56,7 +56,8 @@ import {
   type TurnItemId,
 } from "@t3tools/contracts";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
+import { matchSkillMentions } from "@t3tools/shared/composerInlineTokens";
+import { markdownMathRanges } from "@t3tools/shared/markdownMath";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
@@ -567,11 +568,30 @@ function codexItemStatus(status: "inProgress" | "completed" | "failed" | "declin
 }
 
 /**
- * The composers let a skill be typed with any currency sigil (`€review`), but
- * Codex only parses `$name` as a skill mention.
+ * The composers let a skill be typed with any currency sigil (`€review`), and Codex
+ * reads `:` inside `$name` (`$pdf:pdf:` would look up `pdf:pdf:`), so normalize the
+ * sigil to `$` and separate a trailing colon only for known installed skills.
  */
-function codexSkillMentionText(text: string): string {
-  return text.replace(SKILL_MENTION_PATTERN, "$1$$$2");
+export function codexSkillMentionText(text: string, knownSkillNames?: ReadonlySet<string>): string {
+  let result = "";
+  let cursor = 0;
+  for (const mention of matchSkillMentions(text, { findMath: markdownMathRanges })) {
+    const needsColonSpace =
+      text[mention.end] === ":" && knownSkillNames?.has(mention.name) === true;
+    const normalized = `$${mention.name}${needsColonSpace ? " " : ""}`;
+    if (normalized === mention.rawText) continue;
+    result += text.slice(cursor, mention.start) + normalized;
+    cursor = mention.end;
+  }
+  return cursor === 0 ? text : result + text.slice(cursor);
+}
+
+function hasCodexTrailingColonMention(text: string): boolean {
+  if (!text.includes(":")) return false;
+  for (const mention of matchSkillMentions(text, { findMath: markdownMathRanges })) {
+    if (text[mention.end] === ":") return true;
+  }
+  return false;
 }
 
 const BACKGROUND_COMMAND_DETAIL_COMMAND_MAX_LENGTH = 200;
@@ -4277,6 +4297,21 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           },
         );
 
+        const readKnownSkillNames = (cwd: string | null | undefined) =>
+          ensureInitialized.pipe(
+            Effect.andThen(client.request("skills/list", cwd == null ? {} : { cwds: [cwd] })),
+            Effect.map(
+              (response) =>
+                new Set(response.data.flatMap((entry) => entry.skills.map((skill) => skill.name))),
+            ),
+            Effect.catch(() =>
+              Effect.logDebug("Codex skills list failed.").pipe(
+                Effect.as<ReadonlySet<string>>(new Set()),
+              ),
+            ),
+            withAppServerDeadline("skills/list"),
+          );
+
         const toCodexInput = Effect.fn("CodexAdapterV2.toCodexInput")(function* (
           turnInput: Pick<
             | ProviderAdapter.ProviderAdapterV2TurnInput
@@ -4285,8 +4320,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           >,
         ) {
           const inputItems: Array<CodexSchema.V2TurnStartParams__UserInput> = [];
+          const knownSkillNames = hasCodexTrailingColonMention(turnInput.message.text)
+            ? yield* readKnownSkillNames(session.cwd)
+            : undefined;
           const text = yield* providerMessageTextWithAttachmentPaths({
-            text: codexSkillMentionText(turnInput.message.text),
+            text: codexSkillMentionText(turnInput.message.text, knownSkillNames),
             attachments: turnInput.message.attachments,
             resolveExtractedTextPath: (path) =>
               DocumentText.resolveExtractedTextPath(path).pipe(

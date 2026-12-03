@@ -62,6 +62,44 @@ describe("collectComposerInlineTokens", () => {
     expect(collectComposerInlineTokens("Budget is $20k tomorrow")).toEqual([]);
     expect(collectComposerInlineTokens("Cost is $100M total")).toEqual([]);
     expect(collectComposerInlineTokens("Limit is $1e6 here")).toEqual([]);
+    expect(collectComposerInlineTokens("Prices: $20, $20k, $100M. $1e6! $20k: done")).toEqual([]);
+  });
+
+  it("collects skills followed by prose punctuation while keeping bare names and trailing colons editable", () => {
+    expect(collectComposerInlineTokens("as a $simple-report, no wa?")).toEqual([
+      {
+        type: "skill",
+        value: "simple-report",
+        source: "$simple-report",
+        start: 5,
+        end: 19,
+      },
+    ]);
+    expect(collectComposerInlineTokens("Test: $simple-report.")).toEqual([
+      {
+        type: "skill",
+        value: "simple-report",
+        source: "$simple-report",
+        start: 6,
+        end: 20,
+      },
+    ]);
+    expect(
+      collectComposerInlineTokens("$pdf:pdf: run $simple-report?! (use $simple-report)."),
+    ).toEqual([
+      { type: "skill", value: "pdf:pdf", source: "$pdf:pdf", start: 0, end: 8 },
+      { type: "skill", value: "simple-report", source: "$simple-report", start: 14, end: 28 },
+      { type: "skill", value: "simple-report", source: "$simple-report", start: 36, end: 50 },
+    ]);
+    expect(collectComposerInlineTokens("用 $simple-report，不要发")).toEqual([
+      { type: "skill", value: "simple-report", source: "$simple-report", start: 2, end: 16 },
+    ]);
+    // Mid-word typing stays plain text until confirmed, including trailing `:` while typing `$pdf:pdf`.
+    expect(collectComposerInlineTokens("Use $pdf:")).toEqual([]);
+    expect(collectComposerInlineTokens("Check $simple-report.ts and $simple-report/bin")).toEqual(
+      [],
+    );
+    expect(collectComposerInlineTokens("Solve $x, y$ and $\\alpha, \\beta$")).toEqual([]);
   });
 
   it("does not convert incomplete trailing tokens", () => {

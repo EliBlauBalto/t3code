@@ -309,3 +309,17 @@ it("projects carriage-return soft line breaks to a space outside code blocks", (
   expect(assistantSegments("First\rsecond")).toEqual(["First second"]);
   expect(assistantSegments("```text\nFirst\rsecond\n```")).toEqual(["First\rsecond\n"]);
 });
+
+it("indexes skill display names before trailing punctuation without matching TeX formulas", () => {
+  const skills = [
+    { name: "simple-report", displayName: "Simple Report" },
+    { name: "x", displayName: "X Skill" },
+  ];
+  expect(
+    searchableMessageSegments(
+      { role: "user", text: "Test: $simple-report. Let $x, y$ be maps", streaming: false },
+      undefined,
+      skills,
+    ),
+  ).toEqual(["Test: Simple Report. Let $x, y$ be maps"]);
+});

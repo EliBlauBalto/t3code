@@ -1,5 +1,13 @@
 import { collectComposerContextReferences } from "./composerContextReferences.ts";
-import { composerFileLinkPath } from "./composerTrigger.ts";
+import {
+  composerFileLinkPath,
+  LEADING_SKILL_CHIP_PUNCTUATION,
+  SKILL_MARKDOWN_TRAILING_BOUNDARY_SOURCE,
+  SKILL_MENTION_SOURCE,
+  SKILL_NAME_SOURCE,
+  SKILL_TOKEN_SOURCE,
+  SKILL_TRAILING_BOUNDARY_SOURCE,
+} from "./composerTrigger.ts";
 import { fileBasename } from "./path.ts";
 
 /** The formulas a Markdown parser finds in text, as source offsets. */
@@ -29,11 +37,44 @@ export interface CollectComposerInlineTokensOptions {
   readonly findMath?: FindMathRanges;
 }
 
-const SKILL_MENTION_SOURCE =
-  /(^|\s)\p{Sc}(?![0-9][0-9_]*(?:[kKmMbBtT]|[eE][0-9]+)?(?:\s|$))(?=[a-zA-Z0-9:_-]*[a-zA-Z])([a-zA-Z0-9][a-zA-Z0-9:_-]*)/u
-    .source;
-const SKILL_TOKEN_REGEX = new RegExp(`${SKILL_MENTION_SOURCE}(?=\\s)`, "gu");
-export const SKILL_MENTION_PATTERN = new RegExp(`${SKILL_MENTION_SOURCE}(?=\\s|$)`, "gu");
+export {
+  LEADING_SKILL_CHIP_PUNCTUATION,
+  SKILL_MARKDOWN_TRAILING_BOUNDARY_SOURCE,
+  SKILL_NAME_SOURCE,
+  SKILL_TRAILING_BOUNDARY_SOURCE,
+};
+const SKILL_TOKEN_REGEX = new RegExp(SKILL_TOKEN_SOURCE, "gu");
+export const SKILL_MENTION_PATTERN = new RegExp(
+  `${SKILL_MENTION_SOURCE}${SKILL_TRAILING_BOUNDARY_SOURCE}`,
+  "gu",
+);
+
+export interface SkillMentionMatch {
+  readonly start: number;
+  readonly end: number;
+  readonly prefix: string;
+  readonly name: string;
+  readonly rawText: string;
+}
+
+export function* matchSkillMentions(
+  text: string,
+  options?: { readonly findMath?: FindMathRanges },
+): Generator<SkillMentionMatch> {
+  let math: ReadonlyArray<{ readonly start: number; readonly end: number }> | undefined;
+  for (const match of text.matchAll(SKILL_MENTION_PATTERN)) {
+    const prefix = match[1] ?? "";
+    const name = match[2] ?? "";
+    if (!name) continue;
+    const start = (match.index ?? 0) + prefix.length;
+    const end = (match.index ?? 0) + match[0].length;
+    if (options?.findMath) {
+      math ??= composerMathRanges(text, options.findMath);
+      if (math.some((formula) => start < formula.end && end > formula.start)) continue;
+    }
+    yield { start, end, prefix, name, rawText: text.slice(start, end) };
+  }
+}
 const MENTION_TOKEN_REGEX = /(^|\s)@(?:"((?:\\.|[^"\\])*)"|([^\s@"]+))(?=\s)/g;
 // Bound unmatched-bracket rescans to avoid quadratic work; only basenames survive, and common filesystems cap them at 255.
 const MAX_FILE_LINK_LABEL_LENGTH = 512;

@@ -9,12 +9,19 @@ import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import { parse as parseYamlDocument } from "yaml";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import {
+  composerMathRanges,
+  matchSkillMentions,
+  SKILL_NAME_SOURCE,
+  SKILL_TRAILING_BOUNDARY_SOURCE,
+} from "@t3tools/shared/composerInlineTokens";
+import { markdownMathRanges } from "@t3tools/shared/markdownMath";
 
 const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
-const SKILL_MENTION_PATTERN =
-  /(^|\s)\p{Sc}(?![0-9][0-9_]*(?:[kKmMbBtT]|[eE][0-9]+)?(?:\s|$))(?=[a-zA-Z0-9:_-]*[a-zA-Z])([a-zA-Z0-9][a-zA-Z0-9:_-]*)(?=\s|$)/gu;
-const HAS_SKILL_MENTION_PATTERN = new RegExp(SKILL_MENTION_PATTERN.source, "u");
-const SLASH_SKILL_PATTERN = /(?:^|\s)\/([a-zA-Z0-9][a-zA-Z0-9:_-]*)(?=\s|$)/gu;
+const SLASH_SKILL_PATTERN = new RegExp(
+  `(?:^|\\s)\\/(${SKILL_NAME_SOURCE})${SKILL_TRAILING_BOUNDARY_SOURCE}`,
+  "gu",
+);
 const MAX_SKILL_DEPTH = 10;
 const MAX_SKILL_BYTES = ByteSize.bytes(1_000_000);
 const MAX_SKILL_SCAN_ENTRIES = 10_000;
@@ -304,21 +311,37 @@ export const probeCursorSkills = Effect.fn("probeCursorSkills")(function* (
 
 /** Cursor invokes Agent Skills with `/name`; T3 composers insert `$name`. */
 export function hasCursorSkillMention(prompt: string): boolean {
-  return HAS_SKILL_MENTION_PATTERN.test(prompt);
+  return !matchSkillMentions(prompt, { findMath: markdownMathRanges }).next().done;
 }
 
 export function rewriteCursorSkillMentions(
   prompt: string,
   skillNames: ReadonlySet<string>,
 ): string {
-  return prompt.replace(SKILL_MENTION_PATTERN, (match, prefix: string, name: string) =>
-    skillNames.has(name) ? `${prefix}/${name}` : match,
-  );
+  let result = "";
+  let cursor = 0;
+  for (const mention of matchSkillMentions(prompt, { findMath: markdownMathRanges })) {
+    if (!skillNames.has(mention.name)) continue;
+    result += `${prompt.slice(cursor, mention.start)}/${mention.name}`;
+    cursor = mention.end;
+  }
+  return cursor === 0 ? prompt : result + prompt.slice(cursor);
 }
 
 /** Names invoked as `/name`, the form Cursor uses and `rewriteCursorSkillMentions` produces. */
 export function cursorSlashSkillNames(prompt: string): ReadonlySet<string> {
-  return new Set(Array.from(prompt.matchAll(SLASH_SKILL_PATTERN), (match) => match[1] ?? ""));
+  const names = new Set<string>();
+  let math: ReadonlyArray<{ readonly start: number; readonly end: number }> | undefined;
+  for (const match of prompt.matchAll(SLASH_SKILL_PATTERN)) {
+    const name = match[1];
+    if (!name) continue;
+    const start = match.index + match[0].length - name.length - 1;
+    const end = match.index + match[0].length;
+    math ??= composerMathRanges(prompt, markdownMathRanges);
+    if (math.some((formula) => start < formula.end && end > formula.start)) continue;
+    names.add(name);
+  }
+  return names;
 }
 
 /** Cursor hides `disable-model-invocation` skills from the model, so the prompt carries them. */

@@ -59,6 +59,13 @@ describe("Enriched link presentation", () => {
   it("only recognizes complete known skill names and escapes their punctuation", () => {
     const regex = enrichedSkillLinkRegex([{ name: "check" }, { name: "check.mobile" }]);
     expect(regex?.exec("Try $check.mobile next")?.[0]).toBe("$check.mobile");
+    expect(regex?.exec("Try $check, next")?.[0]).toBe("$check");
+    expect(regex?.exec("Try $check: next")?.[0]).toBe("$check");
+    expect(regex?.exec("Try **$check** and **$check.** next")?.[0]).toBe("$check");
+    expect(regex?.exec("Try ~~$check~~ next")?.[0]).toBe("$check");
+    expect(regex?.exec("Try $check:other next")).toBeNull();
+    expect(regex?.exec("Try $check.ts next")).toBeNull();
+    expect(regex?.exec("Try $check*2 next")).toBeNull();
     expect(regex?.exec("Try $check-mobile next")).toBeNull();
     expect(regex?.exec("Try $checkXmobile next")).toBeNull();
     expect(regex?.exec("prefix$check next")).toBeNull();

@@ -48,16 +48,16 @@ describe("renderWebhookPrompt", () => {
 
   it("keeps skill mentions in a request from naming a skill", () => {
     const text =
-      "costs $20 and $123. run $triage now or €triage now, x$triage and [$triage](skills/triage)";
+      "costs $20 and $123. run $triage, $triage. now or €triage, now, x$triage and [$triage](skills/triage)";
     const rendered = renderWebhookPrompt(
-      "$review {{body.text}}",
+      "$review, {{body.text}}",
       { ...githubPullRequest, bodyText: JSON.stringify({ text }) },
       "id",
     );
     const mentions = [...rendered.prompt.matchAll(SKILL_MENTION_PATTERN)].map((match) => match[2]);
     assert.deepEqual(mentions, ["review"]);
     // Codex and Pi read `$name` after any character, digits included.
-    assert.notMatch(rendered.prompt.slice("$review".length), /\$[A-Za-z0-9_:-]/);
+    assert.notMatch(rendered.prompt.slice("$review,".length), /\$[A-Za-z0-9_:-]/);
     assert.include(rendered.prompt, "costs $\u206020 and $\u2060123.");
   });
 

@@ -61,11 +61,37 @@ describe("planClaudeSkillDispatch", () => {
     for (const symbol of ["$", "€", "£", "¥", "₹", "₩", "₿", "𑿝"]) {
       expect(
         planClaudeSkillDispatch(
-          `pay ${symbol}20 ${symbol}20k ${symbol}100M ${symbol}1e6 tomorrow`,
+          `pay ${symbol}20, ${symbol}20k, ${symbol}100M. ${symbol}1e6! tomorrow`,
           skillsWithCurrency,
         ),
       ).toBeUndefined();
     }
+  });
+
+  it("dispatches skills followed by trailing punctuation and separates /name from punctuation in commandText", () => {
+    const skills = skillMap([...SKILLS.keys(), "simple-report", "pdf:pdf", "x"]);
+    expect(planClaudeSkillDispatch("as a $simple-report, no wa?", skills)).toEqual({
+      leadingText: "as a /simple-report, no wa?",
+      commandText: "/simple-report , no wa?",
+    });
+    expect(planClaudeSkillDispatch("Test: $simple-report.", skills)).toEqual({
+      leadingText: "Test: /simple-report.",
+      commandText: "/simple-report .",
+    });
+    expect(planClaudeSkillDispatch("$simple-report.", skills)).toEqual({
+      leadingText: undefined,
+      commandText: "/simple-report .",
+    });
+    expect(planClaudeSkillDispatch("$pdf:pdf: check $review, then $implement!", skills)).toEqual({
+      leadingText: "/pdf:pdf: check /review, then /implement!",
+      commandText: "/implement !",
+    });
+    expect(planClaudeSkillDispatch("skip $review.ts and $review/bin", skills)).toBeUndefined();
+    expect(planClaudeSkillDispatch("Let $x, y$ be maps", skills)).toBeUndefined();
+    expect(planClaudeSkillDispatch("Solve $x, y$ and run $simple-report.", skills)).toEqual({
+      leadingText: "Solve $x, y$ and run /simple-report.",
+      commandText: "/simple-report .",
+    });
   });
 
   it("bounds notes for repeated user-only skills and leaves the native dispatch unannotated", () => {

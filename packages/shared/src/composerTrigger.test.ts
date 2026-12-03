@@ -161,15 +161,26 @@ describe("detectComposerTrigger", () => {
     "$1,000",
     "£2e6",
     "raise $10k.",
+    "pay $20k]",
+    "pay $20k，",
   ])("does not open the skill menu for the amount in %j", (text) =>
     expect(detectComposerTrigger(text, text.length)).toBeNull(),
   );
 
-  it.each(["$", "$1password", "$2fa"])("still detects the skill prefix %j", (text) => {
+  it.each(["$", "$1password", "$2fa", "$pdf:"])("still detects the skill prefix %j", (text) => {
     expect(detectComposerTrigger(text, text.length)).toMatchObject({
       kind: "skill",
       query: text.slice(1),
     });
+  });
+
+  it.each([
+    "as a $simple-report,",
+    "Test: $simple-report.",
+    "Use $pdf:pdf?!",
+    "用 $simple-report，不要发",
+  ])("closes the skill menu once trailing punctuation ends %j", (text) => {
+    expect(detectComposerTrigger(text, text.length)).toBeNull();
   });
 });
 

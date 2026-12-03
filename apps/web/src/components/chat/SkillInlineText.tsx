@@ -1,9 +1,9 @@
 import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
 import type { EnvironmentId, ScopedThreadRef, ServerProviderSkill } from "@t3tools/contracts";
-import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+import { LEADING_SKILL_CHIP_PUNCTUATION } from "@t3tools/shared/composerInlineTokens";
+import { formatProviderSkillDisplayName, matchInlineSkills } from "@t3tools/shared/inlineSkills";
 import { T, useGT } from "gt-react";
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
-import { matchInlineSkills } from "@t3tools/shared/inlineSkills";
 
 import { useRightPanelStore } from "~/rightPanelStore";
 import { SKILL_CHIP_ICON_SVG } from "../composerInlineChip";
@@ -53,15 +53,40 @@ function SkillInlineText(props: {
     return <>{props.text}</>;
   }
 
+  const renderedChips: Array<{ start: number; end: number; node: ReactNode }> = [];
+  let lastChipEnd = 0;
+  for (const chip of chips.toSorted((left, right) => left.start - right.start)) {
+    if (chip.start < lastChipEnd) continue;
+    renderedChips.push(chip);
+    lastChipEnd = chip.end;
+  }
+
   const nodes: ReactNode[] = [];
   let cursor = 0;
-  for (const chip of chips.toSorted((left, right) => left.start - right.start)) {
-    if (chip.start < cursor) continue;
+  for (let index = 0; index < renderedChips.length; index += 1) {
+    const chip = renderedChips[index]!;
     if (chip.start > cursor) {
       nodes.push(props.text.slice(cursor, chip.start));
     }
-    nodes.push(chip.node);
-    cursor = chip.end;
+    const nextChipStart = renderedChips[index + 1]?.start ?? props.text.length;
+    const punctuation = LEADING_SKILL_CHIP_PUNCTUATION.exec(
+      props.text.slice(chip.end, nextChipStart),
+    )?.[0];
+    if (punctuation) {
+      nodes.push(
+        <span
+          key={`${chip.start}:punct`}
+          className="has-[[data-slot=context-chip-label]]:whitespace-nowrap"
+        >
+          {chip.node}
+          {punctuation}
+        </span>,
+      );
+      cursor = chip.end + punctuation.length;
+    } else {
+      nodes.push(chip.node);
+      cursor = chip.end;
+    }
   }
   if (cursor < props.text.length) {
     nodes.push(props.text.slice(cursor));

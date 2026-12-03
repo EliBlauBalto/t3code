@@ -11,6 +11,7 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import {
   detectComposerPullRequestTrigger,
+  isClosedSkillQuery,
   isCurrencyAmountQuery,
   isPathWord,
 } from "@t3tools/shared/composerTrigger";
@@ -276,10 +277,11 @@ export function detectComposerTrigger(text: string, cursorInput: number): Compos
   if (pullRequestTrigger) return pullRequestTrigger;
   const skillPrefix = /^\p{Sc}/u.exec(token);
   if (skillPrefix) {
-    if (isCurrencyAmountQuery(token.slice(skillPrefix[0].length))) return null;
+    const query = token.slice(skillPrefix[0].length);
+    if (isCurrencyAmountQuery(query) || isClosedSkillQuery(query)) return null;
     return {
       kind: "skill",
-      query: token.slice(skillPrefix[0].length),
+      query,
       rangeStart: tokenStart,
       rangeEnd: cursor,
     };

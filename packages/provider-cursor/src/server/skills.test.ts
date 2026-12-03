@@ -10,6 +10,7 @@ import type * as Scope from "effect/Scope";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
 import {
+  cursorSlashSkillNames,
   discoverCursorSkills,
   hasCursorSkillMention,
   probeCursorSkills,
@@ -343,24 +344,42 @@ describe("Cursor skills", () => {
   it("rewrites only discovered skill mentions into Cursor slash invocations", () => {
     expect(hasCursorSkillMention("use $Review_Pr:V2 here")).toBe(true);
     expect(hasCursorSkillMention("please $review this")).toBe(true);
+    expect(hasCursorSkillMention("as a $review, no wa?")).toBe(true);
     expect(
-      rewriteCursorSkillMentions("use $review, keep $HOME and 5$review", new Set(["review"])),
-    ).toBe("use $review, keep $HOME and 5$review");
+      rewriteCursorSkillMentions(
+        "use $review, then $Review_Pr:V2: keep $HOME, $review.ts and 5$review",
+        new Set(["review", "Review_Pr:V2"]),
+      ),
+    ).toBe("use /review, then /Review_Pr:V2: keep $HOME, $review.ts and 5$review");
+    expect(cursorSlashSkillNames("use /review, then /Review_Pr:V2: keep /review.ts")).toEqual(
+      new Set(["review", "Review_Pr:V2"]),
+    );
+    expect(
+      cursorSlashSkillNames("Look at [posts.$postId.tsx](src/posts.$postId.tsx) and /review, $5"),
+    ).toEqual(new Set(["review"]));
+    expect(cursorSlashSkillNames("Solve $a /b, c$")).toEqual(new Set());
     expect(rewriteCursorSkillMentions("please $review this", new Set(["review"]))).toBe(
       "please /review this",
+    );
+    expect(hasCursorSkillMention("Let $x, y$ be maps")).toBe(false);
+    expect(rewriteCursorSkillMentions("Let $x, y$ be maps", new Set(["x"]))).toBe(
+      "Let $x, y$ be maps",
+    );
+    expect(rewriteCursorSkillMentions("Solve $x, y$ and $review,", new Set(["x", "review"]))).toBe(
+      "Solve $x, y$ and /review,",
     );
   });
   it("detects and invokes digit-leading Cursor skills without rewriting money", () => {
     const names = new Set(["2spec", "20k", "100M", "1e6"]);
     expect(hasCursorSkillMention("use $2spec here")).toBe(true);
-    expect(hasCursorSkillMention("use $2spec here")).toBe(true);
-    expect(rewriteCursorSkillMentions("use $2spec here", names)).toBe("use /2spec here");
+    expect(hasCursorSkillMention("use $2spec, here")).toBe(true);
+    expect(rewriteCursorSkillMentions("use $2spec, here", names)).toBe("use /2spec, here");
     expect(rewriteCursorSkillMentions("use $2spec here", new Set())).toBe("use $2spec here");
     for (const text of [
-      "pay $20 tomorrow",
-      "budget $20k here",
-      "cost $100M total",
-      "limit $1e6 here",
+      "pay $20, tomorrow",
+      "budget $20k, here",
+      "cost $100M. total",
+      "limit $1e6! here",
     ]) {
       expect(hasCursorSkillMention(text)).toBe(false);
       expect(rewriteCursorSkillMentions(text, names)).toBe(text);

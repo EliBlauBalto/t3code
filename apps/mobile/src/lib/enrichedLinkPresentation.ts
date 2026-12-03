@@ -17,6 +17,7 @@ import {
   formatComposerContextHref,
   parseComposerContextHref,
 } from "@t3tools/shared/composerContextReferences";
+import { SKILL_MARKDOWN_TRAILING_BOUNDARY_SOURCE } from "@t3tools/shared/composerInlineTokens";
 import { hasThreadLinks, parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { EXTENSIONLESS_FILE_NAMES } from "@t3tools/shared/markdownLinks";
 
@@ -113,7 +114,7 @@ export function enrichedSkillLinkRegex(skills?: ReadonlyArray<SelectableMarkdown
   names.sort((a, b) => b.length - a.length);
   const alternatives = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   return new RegExp(
-    `(?<![A-Za-z0-9_-])(?<!\\p{Sc})\\p{Sc}(?:${alternatives.join("|")})(?![A-Za-z0-9_-])`,
+    `(?<![A-Za-z0-9_-])(?<!\\p{Sc})\\p{Sc}(?:${alternatives.join("|")})${SKILL_MARKDOWN_TRAILING_BOUNDARY_SOURCE}`,
     "u",
   );
 }

@@ -16218,6 +16218,40 @@ describe("codexDynamicToolOutput", () => {
   });
 });
 
+describe("CodexAdapterV2 skill mentions", () => {
+  it("normalizes currency sigils, separates trailing colons only for known skills, and leaves TeX untouched", () => {
+    const knownSkills = new Set(["pdf:pdf", "review"]);
+    assert.strictEqual(
+      CodexAdapterV2.codexSkillMentionText("as a €review, no wa?", knownSkills),
+      "as a $review, no wa?",
+    );
+    assert.strictEqual(
+      CodexAdapterV2.codexSkillMentionText("$pdf:pdf: check", knownSkills),
+      "$pdf:pdf : check",
+    );
+    assert.strictEqual(
+      CodexAdapterV2.codexSkillMentionText("€pdf:pdf: check", knownSkills),
+      "$pdf:pdf : check",
+    );
+    assert.strictEqual(
+      CodexAdapterV2.codexSkillMentionText("Check $HOME: unset and `echo $PATH:.`", knownSkills),
+      "Check $HOME: unset and `echo $PATH:.`",
+    );
+    assert.strictEqual(
+      CodexAdapterV2.codexSkillMentionText("$pdf:pdf, next", knownSkills),
+      "$pdf:pdf, next",
+    );
+    assert.strictEqual(
+      CodexAdapterV2.codexSkillMentionText("pay €20k: done", knownSkills),
+      "pay €20k: done",
+    );
+    assert.strictEqual(
+      CodexAdapterV2.codexSkillMentionText("Let $x:y$ and $x, y$ be maps", knownSkills),
+      "Let $x:y$ and $x, y$ be maps",
+    );
+  });
+});
+
 describe("CodexAdapterV2 app-server process", () => {
   it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
     "stops an app-server that ignores SIGTERM within its kill deadline",
